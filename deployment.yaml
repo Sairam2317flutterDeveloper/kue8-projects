@@ -1,0 +1,269 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hellomaven_deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: helloMaven
+  template:
+    metadata:
+      labels:
+        app: helloMaven
+    spec:
+      restartPolicy: Always
+      containers:
+        - name: myHelloMaven
+          image: saisofttech2317/hellomaven
+          resources:
+          ports:
+            - containerPort: 8080
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: siarju
+  labels:
+    app: hello-sairam
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hello-sairam
+  template:
+    metadata:
+      labels:
+        app: hello-sairam
+    spec:
+      containers:
+        - name: helloworld
+          image: saisofttech2317/hellomaven
+          ports:
+            - containerPort: 8080
+---
+#jobs example
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: myjob
+spec:
+  # ttlSecondsAfterFinished: 100
+  backoffLimit: 4
+  template:
+    spec:
+      containers:
+        - name: pi
+          image: perl
+          command: ["perl", "-Mbignum=bpi", "-wle", "print bpi(2000)"]
+      restartPolicy: OnFailure
+---
+#replicaset
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: myreplicaset
+  labels:
+    app: myapp
+    key: value
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      key: myreplicaset
+  template:
+    metadata:
+      labels:
+        key: myreplicaset
+    spec:
+      containers:
+        - name: myapp_replica
+          image: nginx
+          containerPort: 80
+---
+#configMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: myapp-config
+  namespace: dev
+data:
+  key: value
+  APP-NAME: sairam
+  APP-ENV: dev
+  SERVER-PORT: "8080"
+---
+#Secretes
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mysecret
+  namespace: dev
+type: Opaque
+data:
+  DB_PASSWORDS: cGFzc3dvcmQ=
+  DB-USERNAME: cm9vdA==
+---
+#deploymnet
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp-config-secret
+  namespace: dev
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: myapp-cs
+  template:
+    metadata:
+      labels:
+        app: myapp-cs
+    spec:
+      containers:
+        - name: myapp-config-secret
+          image: nginx:latest
+          ports:
+            - containerPort: 80
+          envFrom:
+            - configMapRef:
+              name:
+            - secretRef:
+                name: mysecret
+          volumeMounts:
+            - name: config-volume
+              mountPath: /etc/myapp-config
+      volumes:
+        - name: config-volume
+          configMap:
+            name: myapp-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: config-secret-service
+  namespace: dev
+
+spec:
+  type: NodePort
+  selector:
+    app: myapp-cs
+  ports:
+    - port: 80
+      targetPort: 80
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kubernetes-job-example
+  labels:
+    jobgroup: jobexample
+spec:
+  template:
+    metadata:
+      name: kubejob
+      labels:
+        jobgroup: jobexample
+    spec:
+      containers:
+        - name: c
+          image: devopscube/kubernetes-job-demo:latest
+          args: ["100"]
+      restartPolicy: OnFailure
+
+---
+# email smpt
+apiVersion: v1
+kind: Secret
+metadata:
+  name: monitoring-kube-prometheus-alertmanager
+  namespace: monitoring
+type: Opaque
+stringData:
+  alertmanager.yaml: |
+    global:
+      smtp_smarthost: 'smtp.gmail.com:587'
+      smtp_from: 'your-email@gmail.com'
+      smtp_auth_username: 'your-email@gmail.com'
+      smtp_auth_password: 'your-app-password'
+      smtp_require_tls: true
+
+    route:
+      receiver: 'email-alert'
+
+    receivers:
+    - name: 'email-alert'
+      email_configs:
+      - to: 'receiver@gmail.com'
+        send_resolved: true
+---
+# Ingress controller deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-2048-deployment
+  namespace: dev
+  labels:
+    app: game-2048
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: game-2048
+  template:
+    metadata:
+      labels:
+        app: game-2048
+    spec:
+      containers:
+        - name: game-2048-container
+          image: thipparthiavinash/2048-game
+          ports:
+            - containerPort: 80
+---
+# ingress service
+apiVersion: v1
+kind: Service
+metadata:
+  name: game-2048-service
+  namespace: dev
+  labels:
+    app: game-2048
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: 80
+      protocol: TCP
+      name: http
+  selector:
+    app: game-2048
+---
+# ingress resource.ymal
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: game-2048-ingress
+  namespace: dev
+  annotations:
+    kubernetes.io/ingress.class: alb
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80}]'
+spec:
+  rules:
+    - http:
+        paths:
+          - path: /*
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: game-2048-service
+                port:
+                  number: 80

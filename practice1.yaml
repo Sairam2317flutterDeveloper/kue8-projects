@@ -1,0 +1,302 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-practice-1
+  namespace: qa
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: my-cicd
+  template:
+    metadata:
+      labels:
+        app: my-cicd
+    spec:
+      containers:
+        - name: my-cicd1
+          image: saisofttech2317/test:1
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: myapp-config
+            - secretRef:
+                name: mysecret
+          volumeMounts:
+            - name: config-volume
+              mountPath: /etc/myapp-config
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          ports:
+            - containerPort: 8080
+      volumes:
+        - name: config-volume
+          configMap:
+            name: myapp-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-practice-service
+  namespace: qa
+spec:
+  type: NodePort
+  selector:
+    app: my-cicd
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+# get docker hub credentials for private  image
+apiVersion: v1
+kind: Secret
+metadata:
+  name: dockerhub-secret
+  namespace: qa
+type: Opaque
+data:
+  PASSWORD: U2FpcmFqdUAyMzE3
+  USERNAME: c2Fpc29mdHRlY2gyMzE3
+  EMAIL: c2Fpc29mdHRlY2gyMzE3QGdtYWlsLmNvbQ==
+---
+#example Persistence volume
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: mypv
+  namespace: qa
+spec:
+  capacity:
+    storage: 5Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: slow
+  hostPath:
+    path: /mnt/data
+---
+# example for persistence volume claim
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mypvc
+  namespace: qa
+spec:
+  resources:
+    requests:
+      storage: 1Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+---
+# corn jobs
+
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+spec:
+  schedule: "0 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          containers:
+            - name: backup
+              image: postgres:latest
+              command:
+                - /bin/sh
+                - -c
+                - pg_dump -h db-service -U postgres mydb > /backup/db.sql
+          restartPolicy: OnFailure
+---
+#
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mycornjob
+spec:
+  schedule: "* 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: cornjob
+              image: busybox:1.28
+              command:
+                - /bin/sh
+                - -c
+                - date; echo Hello from the Kubernetes cluster
+          restartPolicy: OnFailure
+
+---
+#Node Affinity
+apiVersion: v1
+kind: Pod
+metadata:
+  name: myapp
+  labels:
+    app: backend
+spec:
+  containers:
+    - name: myapp
+      image: <Image>
+      resources:
+        limits:
+          memory: "128Mi"
+          cpu: "500m"
+        requests:
+          memory: "80Mi"
+          cpu: "300m"
+      ports:
+        - containerPort: 80
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: sairaju
+                operator: In
+                values:
+                  - ssd
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pod-down-alert
+  namespace: monitoring
+spec:
+  groups:
+    - name: pod.rules
+      rules:
+        - alert: PodDown
+          expr: kube_pod_status_phase{phase="Running"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Pod is down"
+            description: "A pod has been down for more than 1 minute."
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-practice-1
+  namespace: dev
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: my-cicd
+  template:
+    metadata:
+      labels:
+        app: my-cicd
+    spec:
+      containers:
+        - name: my-cicd1
+          image: 312272890910.dkr.ecr.ap-south-2.amazonaws.com/my-demo-app:latest
+          imagePullPolicy: Always
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          ports:
+            - containerPort: 8080
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-practice-service
+  namespace: dev
+spec:
+  type: ClusterIP
+  selector:
+    app: my-cicd
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mynodesjsdeployment
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: mynodejs
+  template:
+    metadata:
+      labels:
+        app: mynodejs
+    spec:
+      containers:
+      - name: nodejscontainer
+        image: <Image>
+        
+        ports:
+        - containerPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mynodejsservice
+spec:
+  type: LoadBalancer   
+  selector:
+    app: mynodejs
+  ports:
+  - port: 8073
+    targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-ecommerce
+spec:
+  selector:
+    matchLabels:
+      app: my-ecommerce
+  template:
+    metadata:
+      labels:
+        app: my-ecommerce
+    spec:
+      containers:
+      - name: my-ecommerce
+        image: 982529430039.dkr.ecr.ap-south-2.amazonaws.com/staticwebsite:latest
+        ports:
+        - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-ecommerceservice
+spec:
+  type: NodePort
+  selector:
+    app: my-ecommerce
+  ports:
+  - port: 80
+    targetPort: 80
+
+
+
